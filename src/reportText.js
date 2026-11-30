@@ -1,6 +1,6 @@
 import { valenceLabel } from "./DetailedView.jsx";
 import { plainFormulaString, displayFormulaStr } from "./shared.jsx";
-import { computeOxides } from "./oxideWeights.js";
+import { computeOxides, oxideTotalMass } from "./oxideWeights.js";
 
 // Tab characters land at fixed tab-stop widths in a plain text viewer
 // (Notepad and the like) — they don't widen to fit each column's actual
@@ -55,8 +55,8 @@ export function formatDetailText(result) {
   for (const row of dataRows) lines.push(formatRow(row));
   lines.push(formatRow(totalRow));
 
-  // Oxide weight percents, only for a charge-balanced formula whose only
-  // anion is O (see computeOxides).
+  // Oxide weight percents, only when O is the only anion and the net charge
+  // is within 0.03 of zero (see computeOxides).
   const oxides = computeOxides(result);
   if (oxides) {
     const oxHeaders = ["Oxide", "Count", "Molar mass (g/mol)", "Total mass (g/mol)", "% of mass"];
@@ -67,7 +67,7 @@ export function formatDetailText(result) {
       o.totalMass.toFixed(3),
       o.displayPercent.toFixed(3),
     ]);
-    const oxTotal = ["Total", "", "", result.totalMass.toFixed(3), "100.000"];
+    const oxTotal = ["Total", "", "", oxideTotalMass(oxides).toFixed(3), "100.000"];
     const oxWidths = oxHeaders.map((h, col) =>
       Math.max(h.length, ...oxRows.map((r) => r[col].length), oxTotal[col].length)
     );
