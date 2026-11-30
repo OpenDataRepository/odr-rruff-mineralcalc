@@ -1,6 +1,6 @@
 import React, { memo } from "react";
 import { COLORS, renderFormula, renderMineralName, backButtonStyle, displayFormulaStr } from "./shared.jsx";
-import { computeOxides } from "./oxideWeights.js";
+import { computeOxides, oxideTotalMass } from "./oxideWeights.js";
 import { useWeightView } from "./weightView.js";
 
 const detailTdStyle = {
@@ -160,8 +160,8 @@ export function ViewTabs({ view, onChange }) {
 }
 
 // Oxide weight percents: each cation as its neutral oxide (Na -> Na2O,
-// Si -> SiO2…). Shown only when the formula charge balances with O as its
-// only anion — see computeOxides.
+// Si -> SiO2…). Shown only when O is the only anion and the net charge is
+// within 0.03 of zero; the total is the oxides' own mass — see computeOxides.
 function OxideTable({ oxides, totalMass }) {
   // Only ever shown under the tabs, so its top-left corner always meets them.
   const footStyle = { ...detailTdStyle, borderTop: `2.5px solid ${COLORS.textDim}`, borderBottom: "none" };
@@ -278,8 +278,7 @@ const DetailedView = memo(function DetailedView({ result, citation, formulaStr, 
 
       <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>
         <Stat label="Formula mass" value={`${result.totalMass.toFixed(3)} g/mol`} />
-        {/* Oxides only exist for a zero net charge, so it's left off their tab. */}
-        {showValence && !showOxides && (
+        {showValence && (
           <Stat
             label="Net charge"
             value={result.netCharge.toFixed(3)}
@@ -293,7 +292,7 @@ const DetailedView = memo(function DetailedView({ result, citation, formulaStr, 
       {oxides && <ViewTabs view={view} onChange={setView} />}
 
       {showOxides ? (
-        <OxideTable oxides={oxides} totalMass={result.totalMass} />
+        <OxideTable oxides={oxides} totalMass={oxideTotalMass(oxides)} />
       ) : (
         <div
           style={{

@@ -1,7 +1,7 @@
 import React, { memo, useMemo } from "react";
 import { COLORS, renderFormula, renderMineralName, backButtonStyle } from "./shared.jsx";
 import DetailedView, { ViewTabs, TABBED_TABLE_RADIUS } from "./DetailedView.jsx";
-import { computeOxides } from "./oxideWeights.js";
+import { computeOxides, oxideTotalMass } from "./oxideWeights.js";
 import { useWeightView } from "./weightView.js";
 import { formatDetailText, downloadTxt } from "./reportText.js";
 import { amcsdSearchUrl, cellParamSearchUrl } from "./amcsd/searchLink.js";
@@ -175,7 +175,7 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
   }, [rows]);
 
   // Oxide weight percents per column (null where computeOxides can't make
-  // one — not charge balanced, or an anion other than O), and the union of
+  // one — net charge beyond 0.03, or an anion other than O), and the union of
   // oxides across the columns in first-seen order. Fe2+ and Fe3+ stay
   // separate rows (FeO, Fe2O3), so they're keyed by element and valence.
   const oxideColumns = useMemo(() => rows.map((r) => computeOxides(r.result)), [rows]);
@@ -219,7 +219,7 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
   // for them, so it's hidden and only atomic weight percents are shown. See
   // isMetallicFormula in MineralFormulaParser.jsx.
   const isMetallic = rows.every((r) => r.result.isMetallic);
-  const hideNetCharge = isMetallic || showOxides;
+  const hideNetCharge = isMetallic;
 
   if (rows.length === 0) {
     return (
@@ -363,7 +363,7 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
                       style={{ ...summaryTdStyle, color: value != null ? COLORS.accent : COLORS.textDim, fontWeight: 700 }}
                       title={
                         showOxides && !oxideColumns[idx]
-                          ? "No oxides: the formula doesn't charge balance, or has an anion other than O"
+                          ? "No oxides: the net charge is more than 0.03 from zero, or there's an anion other than O"
                           : undefined
                       }
                     >
@@ -374,8 +374,8 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
               ))}
             </tbody>
             <tfoot>
-              {/* No net charge row on the Oxides tab: oxides only exist for a
-                  formula whose net charge is zero, so it would always read 0. */}
+              {/* Kept on the Oxides tab: a non-zero net charge there means the
+                  oxides came from the cation amounts, not the formula's O. */}
               {!hideNetCharge && (
                 <tr>
                   <td
@@ -445,7 +445,9 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
                       borderBottom: "none",
                     }}
                   >
-                    {r.result.totalMass.toFixed(3)}
+                    {/* On the Oxides tab, the oxides' own mass: off from the
+                        formula mass when it doesn't charge balance. */}
+                    {(showOxides && oxideColumns[idx] ? oxideTotalMass(oxideColumns[idx]) : r.result.totalMass).toFixed(3)}
                   </td>
                 ))}
               </tr>

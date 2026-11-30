@@ -7,12 +7,16 @@ import { ELEMENTS } from "./elements.js";
 //   M5+ -> M2O5   M6+ -> MO3  (and so on: odd valence v -> M2Ov, even -> MO(v/2))
 // so e.g. Na in NaPb2(CO3)2(OH) becomes 0.5 Na2O and H becomes 0.5 H2O.
 //
-// That only accounts for every O when the formula charge balances and O^2-
-// is the only anion, so for now anything else gets no oxide table (null):
-// a non-zero net charge, any other negatively charged atom (F, Cl, S2-…),
-// peroxide-style O (a valence other than -2), a fractional or unknown
-// cation valence, an unrecognized element, or a native element/metal.
-const BALANCE_TOLERANCE = 1e-3;
+// The oxides are built from the cation amounts alone; the formula's own O
+// amount isn't used. When the formula charge balances they use exactly its
+// O; when it's off by a little (|net charge| <= 0.03, per Bob Downs
+// 11/30/2026; anything further off is left as is) the oxides' O differs
+// from the formula's, and the percents are taken against the oxides' own
+// summed mass so they still add up to 100. Anything else gets no oxide
+// table (null): a net charge beyond 0.03, any other negatively charged atom
+// (F, Cl, S2-…), peroxide-style O (a valence other than -2), a fractional or
+// unknown cation valence, an unrecognized element, or a native element/metal.
+export const OXIDE_CHARGE_TOLERANCE = 0.03;
 
 function oxideFormula(symbol, valence) {
   const metalCount = valence % 2 ? 2 : 1;
@@ -23,7 +27,7 @@ function oxideFormula(symbol, valence) {
 
 export function computeOxides(result) {
   if (!result || result.isRange || result.isMetallic) return null;
-  if (Math.abs(result.netCharge) > BALANCE_TOLERANCE) return null;
+  if (Math.abs(result.netCharge) > OXIDE_CHARGE_TOLERANCE + 1e-9) return null;
   if (!result.totalMass) return null;
 
   // ELEMENTS is overwritten by the ODR element table once it loads, so O's
@@ -62,13 +66,13 @@ export function computeOxides(result) {
   }
   if (!hasOxygen || oxides.length === 0) return null;
 
-  // Charge balance with O^2- as the only anion means the oxides use exactly
-  // the formula's O, so their summed mass is the same formula mass and the
-  // percents are taken against it, just like the atomic weight percents.
+  // Against the oxides' own summed mass: the formula mass when it charge
+  // balances, otherwise the mass with the O the cations call for.
+  const oxideMass = oxides.reduce((s, o) => s + o.count * o.weight, 0);
   const rows = oxides.map((o) => ({
     ...o,
     totalMass: o.count * o.weight,
-    percent: (o.count * o.weight * 100) / result.totalMass,
+    percent: (o.count * o.weight * 100) / oxideMass,
   }));
 
   // Shown percents are rounded (not truncated) to 3 decimals, which can leave
@@ -85,3 +89,6 @@ export function computeOxides(result) {
   thousandths[lightest] += leftover;
   return rows.map((o, i) => ({ ...o, displayPercent: thousandths[i] / 1000 }));
 }
+
+// The oxides' summed mass (g/mol): the formula mass when it charge balances.
+export const oxideTotalMass = (oxides) => oxides.reduce((s, o) => s + o.totalMass, 0);
