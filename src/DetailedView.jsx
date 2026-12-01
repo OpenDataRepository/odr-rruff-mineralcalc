@@ -160,9 +160,10 @@ export function ViewTabs({ view, onChange }) {
 }
 
 // Oxide weight percents: each cation as its neutral oxide (Na -> Na2O,
-// Si -> SiO2…). Shown only when the formula charge balances with O as its
-// only anion — see computeOxides.
-function OxideTable({ oxides, totalMass }) {
+// Si -> SiO2…), plus any other anion and the "- O=X" it replaces. Shown only
+// when the formula (near) charge balances with O as its main anion — see
+// computeOxides.
+function OxideTable({ oxides }) {
   // Only ever shown under the tabs, so its top-left corner always meets them.
   const footStyle = { ...detailTdStyle, borderTop: `2.5px solid ${COLORS.textDim}`, borderBottom: "none" };
   return (
@@ -177,7 +178,7 @@ function OxideTable({ oxides, totalMass }) {
           <HeaderRow headers={OXIDE_HEADERS} />
         </thead>
         <tbody>
-          {oxides.map((o, idx) => (
+          {oxides.rows.map((o, idx) => (
             <tr key={idx} style={{ background: idx % 2 ? "transparent" : "rgba(0,0,0,0.025)" }}>
               <td style={{ ...detailTdStyle, fontWeight: 600 }}>{renderFormula(o.formula)}</td>
               <td style={detailTdStyle}>{o.count.toFixed(3)}</td>
@@ -192,7 +193,7 @@ function OxideTable({ oxides, totalMass }) {
             <td style={{ ...footStyle, fontWeight: 700 }}>Total</td>
             <td style={footStyle} />
             <td style={footStyle} />
-            <td style={{ ...footStyle, fontWeight: 700 }}>{totalMass.toFixed(3)}</td>
+            <td style={{ ...footStyle, fontWeight: 700 }}>{oxides.totalMass.toFixed(3)}</td>
             <td style={{ ...footStyle, color: COLORS.accent, fontWeight: 700 }}>100.000</td>
           </tr>
         </tfoot>
@@ -263,7 +264,7 @@ const DetailedView = memo(function DetailedView({ result, citation, formulaStr, 
             {result.name && <div>{renderMineralName(result.name)},</div>}
             <div>{renderFormula(formulaStr ?? displayFormulaStr(result))}</div>
             {citation && (
-              <div style={{ fontSize: 12.5, fontWeight: 400, color: COLORS.textDim, marginTop: 4, paddingBottom: 6 }}>
+              <div style={{ fontSize: 14.5, fontWeight: 400, color: COLORS.textMid, marginTop: 4, paddingBottom: 6 }}>
                 {citation}
               </div>
             )}
@@ -278,8 +279,9 @@ const DetailedView = memo(function DetailedView({ result, citation, formulaStr, 
 
       <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>
         <Stat label="Formula mass" value={`${result.totalMass.toFixed(3)} g/mol`} />
-        {/* Oxides only exist for a zero net charge, so it's left off their tab. */}
-        {showValence && !showOxides && (
+        {/* Oxides need a (near) zero net charge, so it's left off their tab
+            unless the formula is only near balanced. */}
+        {showValence && (!showOxides || Math.abs(result.netCharge) > 0.001) && (
           <Stat
             label="Net charge"
             value={result.netCharge.toFixed(3)}
@@ -293,7 +295,7 @@ const DetailedView = memo(function DetailedView({ result, citation, formulaStr, 
       {oxides && <ViewTabs view={view} onChange={setView} />}
 
       {showOxides ? (
-        <OxideTable oxides={oxides} totalMass={result.totalMass} />
+        <OxideTable oxides={oxides} />
       ) : (
         <div
           style={{

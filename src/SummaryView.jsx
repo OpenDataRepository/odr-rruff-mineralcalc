@@ -1,7 +1,7 @@
 import React, { memo, useMemo } from "react";
 import { COLORS, renderFormula, renderMineralName, backButtonStyle } from "./shared.jsx";
 import DetailedView, { ViewTabs, TABBED_TABLE_RADIUS } from "./DetailedView.jsx";
-import { computeOxides } from "./oxideWeights.js";
+import { computeOxides, compareOxideRows } from "./oxideWeights.js";
 import { useWeightView } from "./weightView.js";
 import { formatDetailText, downloadTxt } from "./reportText.js";
 import { amcsdSearchUrl, cellParamSearchUrl } from "./amcsd/searchLink.js";
@@ -175,19 +175,19 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
   }, [rows]);
 
   // Oxide weight percents per column (null where computeOxides can't make
-  // one — not charge balanced, or an anion other than O), and the union of
-  // oxides across the columns in first-seen order. Fe2+ and Fe3+ stay
-  // separate rows (FeO, Fe2O3), so they're keyed by element and valence.
+  // one — not near charge balanced, or O isn't the main anion), and the
+  // union of rows across the columns in first-seen order: oxides, then other
+  // anions, then their "- O=X" rows. Fe2+ and Fe3+ stay separate rows (FeO,
+  // Fe2O3), so they're keyed by element and valence.
   const oxideColumns = useMemo(() => rows.map((r) => computeOxides(r.result)), [rows]);
   const oxideRows = useMemo(() => {
     const seen = new Map();
     for (const col of oxideColumns) {
-      for (const o of col || []) {
-        const key = `${o.symbol}|${o.valence}`;
-        if (!seen.has(key)) seen.set(key, { key, formula: o.formula });
+      for (const o of col?.rows || []) {
+        if (!seen.has(o.key)) seen.set(o.key, { key: o.key, kind: o.kind, formula: o.formula });
       }
     }
-    return [...seen.values()];
+    return [...seen.values()].sort(compareOxideRows);
   }, [oxideColumns]);
   const hasOxides = oxideRows.length > 0;
   const [view, setView] = useWeightView();
@@ -200,7 +200,7 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
         key,
         label: renderFormula(formula),
         values: oxideColumns.map((col) => {
-          const o = col?.find((x) => `${x.symbol}|${x.valence}` === key);
+          const o = col?.rows.find((x) => x.key === key);
           return o ? o.displayPercent : null;
         }),
       }))
@@ -219,7 +219,11 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
   // for them, so it's hidden and only atomic weight percents are shown. See
   // isMetallicFormula in MineralFormulaParser.jsx.
   const isMetallic = rows.every((r) => r.result.isMetallic);
-  const hideNetCharge = isMetallic || showOxides;
+  // On the Oxides tab it's only worth showing when some column is just near
+  // balanced; otherwise every oxide column would read 0.
+  const hideNetCharge =
+    isMetallic ||
+    (showOxides && rows.every((r, idx) => !oxideColumns[idx] || Math.abs(r.result.netCharge) <= 0.001));
 
   if (rows.length === 0) {
     return (
@@ -363,7 +367,7 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
                       style={{ ...summaryTdStyle, color: value != null ? COLORS.accent : COLORS.textDim, fontWeight: 700 }}
                       title={
                         showOxides && !oxideColumns[idx]
-                          ? "No oxides: the formula doesn't charge balance, or has an anion other than O"
+                          ? "No oxides: the formula's net charge is more than 0.03 from zero, or O isn't its main anion"
                           : undefined
                       }
                     >
@@ -374,8 +378,8 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
               ))}
             </tbody>
             <tfoot>
-              {/* No net charge row on the Oxides tab: oxides only exist for a
-                  formula whose net charge is zero, so it would always read 0. */}
+              {/* No net charge row on the Oxides tab unless some column is
+                  only near balanced (see hideNetCharge). */}
               {!hideNetCharge && (
                 <tr>
                   <td
@@ -465,7 +469,7 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
           capped above — with many citations this list could otherwise grow
           tall enough to push "Print Report"/"Custom Formula" far down the
           page instead of staying put right below the table. */}
-      <div style={{ marginTop: 10, fontSize: 12.5, color: COLORS.textDim, lineHeight: 1.9, width: "fit-content", maxWidth: "100%", maxHeight: 200, margin: "10px auto 0", overflowX: "auto", overflowY: "auto" }}>
+      <div style={{ marginTop: 10, fontSize: 14.5, color: COLORS.textMid, lineHeight: 1.9, width: "fit-content", maxWidth: "100%", maxHeight: 200, margin: "10px auto 0", overflowX: "auto", overflowY: "auto" }}>
         {rows.map((r, idx) => (
           <div key={idx} style={{ whiteSpace: "nowrap" }}>
             <button onClick={() => onSelect(idx)} style={summaryKeyBtnStyle}>
