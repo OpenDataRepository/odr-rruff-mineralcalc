@@ -1,7 +1,7 @@
 import React, { memo, useMemo } from "react";
 import { COLORS, renderFormula, renderMineralName, backButtonStyle } from "./shared.jsx";
 import DetailedView, { ViewTabs, TABBED_TABLE_RADIUS } from "./DetailedView.jsx";
-import { computeOxides, compareOxideRows } from "./oxideWeights.js";
+import { computeOxides, compareOxideRows, oxideTotalMass } from "./oxideWeights.js";
 import { useWeightView } from "./weightView.js";
 import { formatDetailText, downloadTxt } from "./reportText.js";
 import { amcsdSearchUrl, cellParamSearchUrl } from "./amcsd/searchLink.js";
@@ -219,11 +219,7 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
   // for them, so it's hidden and only atomic weight percents are shown. See
   // isMetallicFormula in MineralFormulaParser.jsx.
   const isMetallic = rows.every((r) => r.result.isMetallic);
-  // On the Oxides tab it's only worth showing when some column is just near
-  // balanced; otherwise every oxide column would read 0.
-  const hideNetCharge =
-    isMetallic ||
-    (showOxides && rows.every((r, idx) => !oxideColumns[idx] || Math.abs(r.result.netCharge) <= 0.001));
+  const hideNetCharge = isMetallic;
 
   if (rows.length === 0) {
     return (
@@ -378,8 +374,8 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
               ))}
             </tbody>
             <tfoot>
-              {/* No net charge row on the Oxides tab unless some column is
-                  only near balanced (see hideNetCharge). */}
+              {/* Kept on the Oxides tab: a non-zero net charge there means the
+                  oxides came from the cation amounts, not the formula's O. */}
               {!hideNetCharge && (
                 <tr>
                   <td
@@ -449,7 +445,9 @@ export const SummaryView = memo(function SummaryView({ title, formulaStr, rows, 
                       borderBottom: "none",
                     }}
                   >
-                    {r.result.totalMass.toFixed(3)}
+                    {/* On the Oxides tab, the oxides' own mass: off from the
+                        formula mass when it doesn't charge balance. */}
+                    {(showOxides && oxideColumns[idx] ? oxideTotalMass(oxideColumns[idx]) : r.result.totalMass).toFixed(3)}
                   </td>
                 ))}
               </tr>

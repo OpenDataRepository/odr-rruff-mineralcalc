@@ -1,6 +1,7 @@
 import { analyze } from "./MineralFormulaParser.jsx";
 import { UNKNOWN_MULTIPLIER_RE } from "./empiricalFormulaRows.js";
 import { parseChemicalFormula, isFormulaFormatted } from "./odrChemistryFormat.js";
+import { computeOxides, oxideTotalMass, OXIDE_CHARGE_TOLERANCE } from "./oxideWeights.js";
 
 // The metrics page's numbers: for every mineral on the IMA list, its ideal
 // formula and each of its citations' actual (empirical) formulas from
@@ -64,6 +65,11 @@ function formulaFacts(formulaStr, columns, isModifiedIdeal, error) {
   // Native metals have no meaningful charge (see isMetallicFormula), so
   // they're left out of the balance counts rather than counted as balanced.
   const metallic = columns.every((c) => c.isMetallic);
+  // Oxide weight percents, for one exact composition (see computeOxides);
+  // oxideMassShift is how far (%) the oxides' summed mass is from the
+  // formula mass — zero when it charge balances, otherwise the O the cation
+  // amounts call for differs from the formula's.
+  const oxides = columns.length === 1 ? computeOxides(columns[0]) : null;
   return {
     formulaStr,
     reason,
@@ -72,6 +78,8 @@ function formulaFacts(formulaStr, columns, isModifiedIdeal, error) {
     hasOxygen: columns.some((c) => c.atoms.some((a) => a.symbol === "O")),
     netCharge: netCharges.reduce((worst, n) => (Math.abs(n) > Math.abs(worst) ? n : worst), 0),
     balanced: metallic ? null : netCharges.every((n) => Math.abs(n) < BALANCE_TOLERANCE),
+    oxides,
+    oxideMassShift: oxides ? 100 * (oxideTotalMass(oxides) / columns[0].totalMass - 1) : null,
   };
 }
 
@@ -178,6 +186,9 @@ export const METRICS = [
   })),
   { id: "divisor", label: "Common divisor in formula", test: (f) => f.divisor > 1, of: "wholeNumbers", hint: "Precise formulas whose whole-number amounts all divide by the same number, e.g. Ce2P10O30N4 → 2" },
   { id: "oxygenNotBalanced", label: "Has oxygen, doesn't charge balance", test: (f) => f.hasOxygen && f.balanced === false, of: "oxygen" },
+  { id: "oxides-fromCations", label: `Oxide wt% from cation amounts (net charge within ${OXIDE_CHARGE_TOLERANCE})`, test: (f) => f.hasOxygen && f.balanced === false && f.oxides != null, of: "oxygenNotBalanced", sub: true, oxides: true, hint: "O is the main anion, so oxides are built from the cation amounts (plus any other anion and its - O=X) and normalized to 100%; the formula's own O amount is disregarded" },
+  { id: "oxides-overCharge", label: `No oxides: net charge beyond ${OXIDE_CHARGE_TOLERANCE}`, test: (f) => f.hasOxygen && f.balanced === false && !f.oxides && Math.abs(f.netCharge) > OXIDE_CHARGE_TOLERANCE + 1e-9, of: "oxygenNotBalanced", sub: true },
+  { id: "oxides-otherAnion", label: "No oxides: O isn't the main anion, or another reason", test: (f) => f.reason === null && f.hasOxygen && f.balanced === false && !f.oxides && Math.abs(f.netCharge) <= OXIDE_CHARGE_TOLERANCE + 1e-9, of: "oxygenNotBalanced", sub: true, hint: "Within 0.03 of balance but no oxide table: another anion carries more charge than O, peroxide O, a fractional or unknown valence, or an unrecognized element" },
   { id: "notBalanced", label: "Doesn't charge balance", test: (f) => f.balanced === false, of: "chargeChecked", hint: `Net charge more than ${BALANCE_TOLERANCE} from zero (for a range, at either end-member)` },
 
   { section: "Totals the questions are shares of", id: "precise", label: "Precise (one exact composition)", test: (f) => f.reason === null, of: "all" },

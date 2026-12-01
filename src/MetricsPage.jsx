@@ -138,12 +138,56 @@ const smallButton = {
   fontSize: 12.5,
 };
 
+// "SiO2 46.789 · Al2O3 25.382 …", the oxide weight percents in one line.
+function OxideList({ oxides }) {
+  if (!oxides) return null;
+  return oxides.rows.map((o, i) => (
+    <span key={i} style={{ whiteSpace: "nowrap" }}>
+      {i > 0 && " · "}
+      {renderFormula(o.formula)} {o.displayPercent.toFixed(3)}
+    </span>
+  ));
+}
+
+const fmtShift = (n) => (n == null ? "" : `${n > 0 ? "+" : ""}${n.toFixed(3)}%`);
+
+// The oxide cells, for the oxide metrics' lists: each oxide's weight
+// percent, and how far the oxides' summed mass is from the formula mass.
+function OxideCells({ r }) {
+  return (
+    <>
+      <td style={{ ...td, fontSize: 12.5, minWidth: 260 }}>
+        <OxideList oxides={r.oxides} />
+      </td>
+      <td style={{ ...td, textAlign: "right" }}>{fmtShift(r.oxideMassShift)}</td>
+    </>
+  );
+}
+
+// Median, mean and the 5th-95th percentile range of the oxide mass shifts,
+// to see whether disregarding the formula's O leans one way.
+function OxideShiftSummary({ rows }) {
+  const shifts = rows.map((r) => r.oxideMassShift).filter((n) => n != null).sort((a, b) => a - b);
+  if (!shifts.length) return null;
+  const at = (q) => shifts[Math.min(shifts.length - 1, Math.floor(q * shifts.length))];
+  const mean = shifts.reduce((s, n) => s + n, 0) / shifts.length;
+  const negative = rows.filter((r) => r.netCharge < 0).length;
+  return (
+    <p style={{ fontSize: 13, color: COLORS.textDim, margin: "0 0 10px", lineHeight: 1.5 }}>
+      Oxide total vs formula mass: median {fmtShift(at(0.5))}, mean {fmtShift(mean)}, 90% between {fmtShift(at(0.05))} and{" "}
+      {fmtShift(at(0.95))}. Net charge negative (cations short) in {negative.toLocaleString()}, positive in{" "}
+      {(rows.length - negative).toLocaleString()}. The oxides' proportions to each other depend only on the cation
+      amounts, so this shift is the whole difference from keeping the formula's O.
+    </p>
+  );
+}
+
 // The formula, problem, divisor, charge and oxygen cells shared by every
 // list row (an ideal formula's or a citation's).
 function FormulaCells({ r }) {
   return (
     <>
-      <td style={{ ...td, overflowWrap: "anywhere" }}>{renderFormula(r.formulaStr || "")}</td>
+      <td style={{ ...td, overflowWrap: "anywhere", minWidth: 200 }}>{renderFormula(r.formulaStr || "")}</td>
       <td style={{ ...td, fontFamily: "inherit", color: COLORS.warn }}>
         {problemOf(r)}
         {r.error && <div style={{ fontSize: 11.5, color: COLORS.textDim, marginTop: 3 }}>{r.error}</div>}
@@ -158,11 +202,11 @@ function FormulaCells({ r }) {
 }
 
 // An ideal formula's citations, shown under its row when opened.
-function CitationRows({ citations }) {
+function CitationRows({ citations, showOxides }) {
   if (!citations.length) {
     return (
       <tr>
-        <td colSpan={7} style={{ ...td, fontFamily: "inherit", color: COLORS.textDim, paddingLeft: 34, background: COLORS.panel }}>
+        <td colSpan={showOxides ? 9 : 7} style={{ ...td, fontFamily: "inherit", color: COLORS.textDim, paddingLeft: 34, background: COLORS.panel }}>
           No citation formulas
         </td>
       </tr>
@@ -172,6 +216,7 @@ function CitationRows({ citations }) {
     <tr key={i} style={{ background: COLORS.panel }}>
       <td style={{ ...td, fontFamily: "inherit", fontSize: 12.5, color: COLORS.textDim, paddingLeft: 34 }}>{c.reference}</td>
       <FormulaCells r={c} />
+      {showOxides && <OxideCells r={c} />}
       <td style={td}></td>
     </tr>
   ));
@@ -185,6 +230,7 @@ function FormulaList({ rows, selected }) {
 
   const metric = METRICS_BY_ID.get(selected.metric);
   const isIdeal = selected.source === "ideal";
+  const showOxides = Boolean(metric.oxides);
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows[selected.source]
@@ -217,6 +263,7 @@ function FormulaList({ rows, selected }) {
           {visible.length.toLocaleString()} formula{visible.length === 1 ? "" : "s"}
         </span>
       </div>
+      {showOxides && <OxideShiftSummary rows={visible} />}
       <div style={{ overflowX: "auto", border: `1px solid ${COLORS.border}` }}>
         <table style={{ width: "100%", fontSize: 13.5 }}>
           <thead>
@@ -227,6 +274,12 @@ function FormulaList({ rows, selected }) {
               <th style={{ ...th, textAlign: "right" }}>Divisor</th>
               <th style={{ ...th, textAlign: "right" }}>Net charge</th>
               <th style={th}>O</th>
+              {showOxides && <th style={th}>Oxide wt%</th>}
+              {showOxides && (
+                <th style={{ ...th, textAlign: "right" }} title="Oxides' summed mass vs the formula mass">
+                  Oxide total vs formula mass
+                </th>
+              )}
               <th style={th}>{isIdeal ? "Citations" : "Reference"}</th>
             </tr>
           </thead>
@@ -236,6 +289,7 @@ function FormulaList({ rows, selected }) {
                 <tr>
                   <td style={{ ...td, fontFamily: "inherit" }}>{r.mineral && renderMineralName(r.mineral)}</td>
                   <FormulaCells r={r} />
+                  {showOxides && <OxideCells r={r} />}
                   {isIdeal ? (
                     <td style={td}>
                       <button type="button" style={smallButton} onClick={() => toggle(r.mineralId)}>
@@ -246,7 +300,7 @@ function FormulaList({ rows, selected }) {
                     <td style={{ ...td, fontFamily: "inherit", fontSize: 12.5 }}>{r.reference}</td>
                   )}
                 </tr>
-                {isIdeal && open.has(r.mineralId) && <CitationRows citations={r.citations} />}
+                {isIdeal && open.has(r.mineralId) && <CitationRows citations={r.citations} showOxides={showOxides} />}
               </Fragment>
             ))}
           </tbody>

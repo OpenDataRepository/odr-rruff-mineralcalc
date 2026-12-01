@@ -26,7 +26,7 @@ import { ELEMENTS } from "./elements.js";
 // from zero, no O, O that isn't the main anion, peroxide-style O (a valence
 // other than -2), a fractional, zero or unknown valence, an unrecognized
 // element, or a native element/metal.
-export const OXIDE_BALANCE_TOLERANCE = 0.03;
+export const OXIDE_CHARGE_TOLERANCE = 0.03;
 
 const sub = (n) => (n === 1 ? "" : `_${n}_`);
 
@@ -41,7 +41,7 @@ export function computeOxides(result) {
   if (!result || result.isRange || result.isMetallic) return null;
   // A hair over the tolerance still counts, so a net charge that reads 0.030
   // isn't thrown out over float error.
-  if (Math.abs(result.netCharge) > OXIDE_BALANCE_TOLERANCE + 1e-9) return null;
+  if (Math.abs(result.netCharge) > OXIDE_CHARGE_TOLERANCE + 1e-9) return null;
   if (!result.totalMass) return null;
 
   // ELEMENTS is overwritten by the ODR element table once it loads, so O's
@@ -174,3 +174,6 @@ export function computeOxides(result) {
 export function compareOxideRows(a, b) {
   return KIND_ORDER[a.kind] - KIND_ORDER[b.kind];
 }
+
+// The oxides' summed mass (g/mol): the formula mass when it charge balances.
+export const oxideTotalMass = (oxides) => oxides.totalMass;

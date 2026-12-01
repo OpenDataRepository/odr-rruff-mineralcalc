@@ -1,6 +1,6 @@
 import React, { memo } from "react";
 import { COLORS, renderFormula, renderMineralName, backButtonStyle, displayFormulaStr } from "./shared.jsx";
-import { computeOxides } from "./oxideWeights.js";
+import { computeOxides, oxideTotalMass } from "./oxideWeights.js";
 import { useWeightView } from "./weightView.js";
 
 const detailTdStyle = {
@@ -279,9 +279,7 @@ const DetailedView = memo(function DetailedView({ result, citation, formulaStr, 
 
       <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>
         <Stat label="Formula mass" value={`${result.totalMass.toFixed(3)} g/mol`} />
-        {/* Oxides need a (near) zero net charge, so it's left off their tab
-            unless the formula is only near balanced. */}
-        {showValence && (!showOxides || Math.abs(result.netCharge) > 0.001) && (
+        {showValence && (
           <Stat
             label="Net charge"
             value={result.netCharge.toFixed(3)}

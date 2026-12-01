@@ -1,6 +1,6 @@
 import { valenceLabel } from "./DetailedView.jsx";
 import { plainFormulaString, displayFormulaStr } from "./shared.jsx";
-import { computeOxides } from "./oxideWeights.js";
+import { computeOxides, oxideTotalMass } from "./oxideWeights.js";
 
 // Tab characters land at fixed tab-stop widths in a plain text viewer
 // (Notepad and the like) — they don't widen to fit each column's actual
