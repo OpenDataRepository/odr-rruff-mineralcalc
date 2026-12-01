@@ -637,33 +637,96 @@ function resolveAmbiguousValences(atoms, valenceBounds) {
   );
 }
 
+//
+// A bonded group in the ideal formula gives its atoms a valence that isn't
+// on the element's own list: pyrite Fe^2+^(S_2_)^2-^ has S-1, arsenopyrite
+// Fe^3+^(AsS)^3-^ has As-1.5 and S-1.5. Those are learned from the ideal and
+// offered too, so a citation's plain FeS_2_ or FeAsS balances the same way
+// instead of falling back to S-2 / As-3 S+1. An element the ideal doesn't
+// have at all, but that can be an anion (As standing in for S in a pyrite),
+// is offered the ideal's group valences as well, after its own, so it can
+// sit on the group's site. They go last, so a tie keeps the element's usual
+// valence.
 function boundedCandidates(symbol, candidates, valenceBounds) {
-  const bounds = valenceBounds && valenceBounds[symbol];
-  if (!bounds) return candidates;
+  if (!valenceBounds) return candidates;
+  const bounds = valenceBounds[symbol];
+  if (!bounds) {
+    const groupValues = valenceBounds[GROUP_VALENCES] || [];
+    if (!groupValues.length || !candidates.some((v) => v < 0)) return candidates;
+    return [...candidates, ...groupValues.filter((v) => !candidates.includes(v))];
+  }
   const inRange = candidates.filter((v) => v >= bounds.min && v <= bounds.max);
-  return inRange.length ? inRange : candidates;
+  // Only an anion's group valence is learned: a charge spread evenly over a
+  // whole group (Mn-0.2 in Bahariyaite's (MnO_4_)^1-^) isn't a real valence.
+  const canBeAnion = candidates.some((v) => v < 0);
+  const learned = canBeAnion ? (bounds.values || []).filter((v) => v < 0 && !candidates.includes(v)) : [];
+  // With none of its own valences in range, the learned one goes first (a tie
+  // follows the ideal) but its own stay available, so a formula that only
+  // balances the usual way still can.
+  if (!inRange.length) return [...learned, ...candidates];
+  return [...inRange, ...learned];
+}
+
+// Key in a valenceBounds object for the ideal formula's group valences (the
+// negative ones that aren't on their element's own list), as a sorted list.
+const GROUP_VALENCES = "__groupValences";
+
+// A citation's oxyanion groups, written (XO_n_) with no valence on X, pin X
+// to the cation valence it has there: the highest one on its list that's at
+// most 2n-1 (a group's charge is at least 1-), so AsO4 As5+, SO4 S6+, SO3
+// S4+, SeO3 Se4+, NO3 N5+, IO3 I5+. Without it, the closest-to-zero search
+// was free to balance the formula by making them anions (Benauite's AsO4 and
+// SO4 came out As3- and S2-). Only for an element that can be an anion
+// (otherwise there's nothing to go wrong) and that the ideal formula doesn't
+// already give a valence. Only applies with valenceBounds, i.e. to the
+// citation formulas checked against an ideal one.
+function withOxyanionCenters(formulaStr, valenceBounds) {
+  if (!valenceBounds) return valenceBounds;
+  let out = valenceBounds;
+  for (const [, symbol, n] of formulaStr.matchAll(/\(([A-Z][a-z]?)O_(\d+)_\)/g)) {
+    if (valenceBounds[symbol]) continue;
+    const own = ELEMENTS[symbol]?.valences;
+    if (!own || !own.some((v) => v < 0)) continue;
+    const fit = own.filter((v) => v > 0 && v <= 2 * Number(n) - 1);
+    if (!fit.length) continue;
+    const v = Math.max(...fit);
+    if (out === valenceBounds) out = { ...valenceBounds };
+    const b = out[symbol];
+    // Two groups of the same element (SO4 and SO3) keep both valences.
+    if (b) out[symbol] = { min: Math.min(b.min, v), max: Math.max(b.max, v), values: [...new Set([...b.values, v])] };
+    else out[symbol] = { min: v, max: v, values: [v] };
+  }
+  return out;
 }
 
 // Collects the valence range each element takes in an analyze() result
 // (both end-member columns, for a range formula) as { [symbol]: { min, max } }
 // — meant to be taken from a mineral's ideal formula and handed to
 // analyze()'s valenceBounds option for its empirical citation formulas.
+// Each entry also lists the exact valences seen (`values`), and the
+// GROUP_VALENCES key collects the ideal's group valences — see
+// boundedCandidates.
 export function valenceBoundsOf(results) {
   const bounds = {};
+  const groupValues = new Set();
   for (const result of results) {
     const atomLists = result.isRange ? result.columns.map((c) => c.atoms) : [result.atoms];
     for (const atoms of atomLists) {
       for (const a of atoms) {
         if (typeof a.valence !== "number") continue;
         const b = bounds[a.symbol];
-        if (!b) bounds[a.symbol] = { min: a.valence, max: a.valence };
+        if (!b) bounds[a.symbol] = { min: a.valence, max: a.valence, values: [a.valence] };
         else {
           b.min = Math.min(b.min, a.valence);
           b.max = Math.max(b.max, a.valence);
+          if (!b.values.includes(a.valence)) b.values.push(a.valence);
         }
+        const own = ELEMENTS[a.symbol]?.valences;
+        if (a.valence < 0 && own && own.some((v) => v < 0) && !own.includes(a.valence)) groupValues.add(a.valence);
       }
     }
   }
+  if (groupValues.size) bounds[GROUP_VALENCES] = [...groupValues].sort((x, y) => y - x);
   return bounds;
 }
 
@@ -1614,12 +1677,13 @@ export function scaleFormulaStr(str, factor) {
 
 // valenceBounds (optional, see valenceBoundsOf) limits which valence an
 // element without an explicit '^n+^' can be resolved to.
-export function analyze(rawInput, { valenceBounds, siteAverage } = {}) {
+export function analyze(rawInput, { valenceBounds: idealBounds, siteAverage } = {}) {
   // Allow "Name<TAB>Formula" pasted straight from the source list.
   const parts = rawInput.split("\t");
   const name = parts.length > 1 ? parts[0].trim() : "";
   let formulaStr = (parts.length > 1 ? parts[1] : parts[0]).trim();
   if (!formulaStr) return null;
+  const valenceBounds = withOxyanionCenters(formulaStr, idealBounds);
   // Kept alongside the (possibly collapsed) formulaStr below so a modified
   // ideal formula's UI can still show the actual formula the user typed
   // next to the name, rather than the leftmost-element-per-group stand-in

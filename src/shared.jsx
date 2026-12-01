@@ -11,6 +11,9 @@ export const COLORS = {
   border: "#c5d6e0",
   text: "#16334d",
   textDim: "#77a8ca",
+  // Between text and textDim: citations, which should read easier than
+  // the dim labels but still sit back from the formulas.
+  textMid: "#4a7a9e",
   accent: "#0088d1",
   accentSoft: "#d6e6ee",
   warn: "#c9672b",

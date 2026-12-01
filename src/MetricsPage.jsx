@@ -141,7 +141,7 @@ const smallButton = {
 // "SiO2 46.789 · Al2O3 25.382 …", the oxide weight percents in one line.
 function OxideList({ oxides }) {
   if (!oxides) return null;
-  return oxides.map((o, i) => (
+  return oxides.rows.map((o, i) => (
     <span key={i} style={{ whiteSpace: "nowrap" }}>
       {i > 0 && " · "}
       {renderFormula(o.formula)} {o.displayPercent.toFixed(3)}

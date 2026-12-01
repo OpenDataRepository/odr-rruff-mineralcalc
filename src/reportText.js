@@ -55,19 +55,19 @@ export function formatDetailText(result) {
   for (const row of dataRows) lines.push(formatRow(row));
   lines.push(formatRow(totalRow));
 
-  // Oxide weight percents, only when O is the only anion and the net charge
-  // is within 0.03 of zero (see computeOxides).
+  // Oxide weight percents, only for a (near) charge-balanced formula whose
+  // main anion is O (see computeOxides).
   const oxides = computeOxides(result);
   if (oxides) {
     const oxHeaders = ["Oxide", "Count", "Molar mass (g/mol)", "Total mass (g/mol)", "% of mass"];
-    const oxRows = oxides.map((o) => [
+    const oxRows = oxides.rows.map((o) => [
       plainFormulaString(o.formula),
       o.count.toFixed(3),
       o.weight.toFixed(3),
       o.totalMass.toFixed(3),
       o.displayPercent.toFixed(3),
     ]);
-    const oxTotal = ["Total", "", "", oxideTotalMass(oxides).toFixed(3), "100.000"];
+    const oxTotal = ["Total", "", "", oxides.totalMass.toFixed(3), "100.000"];
     const oxWidths = oxHeaders.map((h, col) =>
       Math.max(h.length, ...oxRows.map((r) => r[col].length), oxTotal[col].length)
     );
